@@ -1,0 +1,33 @@
+# Gradle & Kotlin
+*.iml
+.gradle/
+build/
+app/build/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+.kotlin/
+
+# Local config & secrets (NEVER commit!)
+local.properties
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Android Studio / IntelliJ
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+output.json
+
+# OS generated
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & temp
+*.log
+*.hprof
+*.apk
+*.aab
