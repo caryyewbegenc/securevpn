@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -43,6 +44,7 @@ import com.securevpn.client.ui.screens.ActivationScreen
 import com.securevpn.client.ui.screens.MainVpnScreen
 import com.securevpn.client.ui.screens.ServerListScreen
 import com.securevpn.client.ui.screens.SettingsScreen
+import com.securevpn.client.ui.screens.SupportScreen
 import com.securevpn.client.ui.theme.AccentCyan
 import com.securevpn.client.ui.theme.BgPrimary
 import com.securevpn.client.ui.theme.BgSurface
@@ -177,6 +179,22 @@ class MainActivity : ComponentActivity() {
                                             unselectedTextColor = TextSecondary
                                         )
                                     )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 3,
+                                        onClick = {
+                                            selectedTab = 3
+                                            viewModel.refreshSupportData()
+                                        },
+                                        icon = { Icon(Icons.Rounded.SupportAgent, contentDescription = "Support") },
+                                        label = { Text("Habar") },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = BgPrimary,
+                                            selectedTextColor = AccentCyan,
+                                            indicatorColor = AccentCyan,
+                                            unselectedIconColor = TextSecondary,
+                                            unselectedTextColor = TextSecondary
+                                        )
+                                    )
                                 }
                             }
                         ) { innerPadding ->
@@ -205,6 +223,11 @@ class MainActivity : ComponentActivity() {
                                         maskedDeviceId = uiState.maskedDeviceId,
                                         onSaveDns = { viewModel.saveDnsConfig(it) },
                                         onDeactivateLocal = { viewModel.logoutAndDeactivateLocal() }
+                                    )
+                                    3 -> SupportScreen(
+                                        messages = uiState.adminMessages,
+                                        updateConfig = uiState.updateConfig,
+                                        onRefresh = { viewModel.refreshSupportData() }
                                     )
                                 }
                             }

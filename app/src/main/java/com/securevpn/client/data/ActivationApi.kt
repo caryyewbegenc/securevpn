@@ -3,8 +3,13 @@ package com.securevpn.client.data
 import com.securevpn.client.BuildConfig
 import com.securevpn.client.data.model.ActivateCodeRequest
 import com.securevpn.client.data.model.ActivationResponse
+import com.securevpn.client.data.model.AdminMessage
+import com.securevpn.client.data.model.AppUpdateConfig
+import com.securevpn.client.data.model.DeviceStatusRequest
+import com.securevpn.client.data.model.MessagesRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -131,4 +136,115 @@ class ActivationApi(
                 Result.failure(e)
             }
         }
+
+    /**
+     * Reports safe non-personal device status (model, Android version, app version, online flag)
+     * so the admin panel can show whether a license is currently active.
+     */
+    suspend fun sendDeviceHeartbeat(
+        code: String,
+        deviceId: String,
+        deviceModel: String,
+        androidVersion: String,
+        appVersion: String,
+        isConnected: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (supabaseUrl.isBlank() || supabaseAnonKey.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Supabase not configured."))
+        }
+        try {
+            val endpoint = "${supabaseUrl.trimEnd('/')}/rest/v1/rpc/update_device_status"
+            val payload = json.encodeToString(
+                DeviceStatusRequest.serializer(),
+                DeviceStatusRequest(
+                    code = code.trim(),
+                    deviceId = deviceId.trim(),
+                    deviceModel = deviceModel,
+                    androidVersion = androidVersion,
+                    appVersion = appVersion,
+                    isConnected = isConnected
+                )
+            )
+            val request = Request.Builder()
+                .url(endpoint)
+                .post(payload.toRequestBody(jsonMediaType))
+                .header("apikey", supabaseAnonKey)
+                .header("Authorization", "Bearer $supabaseAnonKey")
+                .header("Content-Type", "application/json")
+                .build()
+            client.newCall(request).execute().use {
+                Result.success(Unit)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches broadcast messages and reminders targeted to this activation code.
+     */
+    suspend fun fetchAdminMessages(code: String, deviceId: String): Result<List<AdminMessage>> =
+        withContext(Dispatchers.IO) {
+            if (supabaseUrl.isBlank() || supabaseAnonKey.isBlank()) {
+                return@withContext Result.success(emptyList())
+            }
+            try {
+                val endpoint = "${supabaseUrl.trimEnd('/')}/rest/v1/rpc/get_my_messages"
+                val payload = json.encodeToString(
+                    MessagesRequest.serializer(),
+                    MessagesRequest(code = code.trim(), deviceId = deviceId.trim())
+                )
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .post(payload.toRequestBody(jsonMediaType))
+                    .header("apikey", supabaseAnonKey)
+                    .header("Authorization", "Bearer $supabaseAnonKey")
+                    .header("Content-Type", "application/json")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    val bodyText = response.body?.string().orEmpty()
+                    if (!response.isSuccessful || bodyText.isBlank()) {
+                        return@withContext Result.success(emptyList())
+                    }
+                    val messages = json.decodeFromString(
+                        ListSerializer(AdminMessage.serializer()),
+                        bodyText
+                    )
+                    Result.success(messages)
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    /**
+     * Fetches latest APK version and download URL from public.app_config.
+     */
+    suspend fun fetchLatestUpdateConfig(): Result<AppUpdateConfig?> = withContext(Dispatchers.IO) {
+        if (supabaseUrl.isBlank() || supabaseAnonKey.isBlank()) {
+            return@withContext Result.success(null)
+        }
+        try {
+            val endpoint = "${supabaseUrl.trimEnd('/')}/rest/v1/app_config?id=eq.1&select=latest_version,download_url,release_notes"
+            val request = Request.Builder()
+                .url(endpoint)
+                .get()
+                .header("apikey", supabaseAnonKey)
+                .header("Authorization", "Bearer $supabaseAnonKey")
+                .build()
+            client.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (!response.isSuccessful || bodyText.isBlank()) {
+                    return@withContext Result.success(null)
+                }
+                val list = json.decodeFromString(
+                    ListSerializer(AppUpdateConfig.serializer()),
+                    bodyText
+                )
+                Result.success(list.firstOrNull())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

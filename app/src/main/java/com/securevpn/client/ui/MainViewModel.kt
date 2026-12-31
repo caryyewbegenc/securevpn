@@ -1,12 +1,16 @@
 package com.securevpn.client.ui
 
 import android.app.Application
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.securevpn.client.BuildConfig
 import com.securevpn.client.data.ActivationApi
 import com.securevpn.client.data.DeviceIdManager
 import com.securevpn.client.data.SubscriptionParser
 import com.securevpn.client.data.model.ActivationSession
+import com.securevpn.client.data.model.AdminMessage
+import com.securevpn.client.data.model.AppUpdateConfig
 import com.securevpn.client.data.model.ConnectionState
 import com.securevpn.client.data.model.DnsConfig
 import com.securevpn.client.data.model.IpFilter
@@ -44,7 +48,9 @@ data class MainUiState(
     val ipFilter: IpFilter = IpFilter.ALL,
     val dnsConfig: DnsConfig = DnsConfig(),
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
-    val trafficStats: TrafficStats = TrafficStats()
+    val trafficStats: TrafficStats = TrafficStats(),
+    val adminMessages: List<AdminMessage> = emptyList(),
+    val updateConfig: AppUpdateConfig? = null
 ) {
     val selectedServer: ServerNode?
         get() = servers.firstOrNull { it.id == selectedServerId } ?: servers.firstOrNull()
@@ -98,7 +104,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val saved = deviceIdManager.loadSession()
             if (saved == null) {
-                _baseState.update { it.copy(isCheckingSession = false, isActivated = false) }
+                val defaultCode = BuildConfig.DEFAULT_ACTIVATION_CODE.trim()
+                if (defaultCode.isNotEmpty()) {
+                    // Pre-configured activation code: auto-activate without prompting
+                    activate(defaultCode)
+                    _baseState.update { it.copy(isCheckingSession = false) }
+                } else {
+                    _baseState.update { it.copy(isCheckingSession = false, isActivated = false) }
+                }
+                refreshSupportData()
                 return@launch
             }
 
@@ -122,6 +136,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     loadSubscriptionServers(refreshed.vpnLink)
+                    reportHeartbeat(isConnected = false)
+                    refreshSupportData()
                 } else {
                     handleLicenseInvalidated(response.error ?: "Your activation code is no longer valid.")
                 }
@@ -358,10 +374,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         SecureVpnService.startConnection(appContext, server, _baseState.value.dnsConfig)
+        reportHeartbeat(isConnected = true)
     }
 
     fun stopVpn() {
         SecureVpnService.stopConnection(appContext)
+        reportHeartbeat(isConnected = false)
+    }
+
+    fun refreshSupportData() {
+        viewModelScope.launch {
+            val session = deviceIdManager.loadSession()
+            val updateCfg = activationApi.fetchLatestUpdateConfig().getOrNull()
+            val messages = if (session != null) {
+                activationApi.fetchAdminMessages(
+                    code = session.code,
+                    deviceId = deviceIdManager.getOrCreateDeviceId()
+                ).getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            _baseState.update {
+                it.copy(
+                    adminMessages = messages,
+                    updateConfig = updateCfg ?: it.updateConfig
+                )
+            }
+        }
+    }
+
+    private fun reportHeartbeat(isConnected: Boolean) {
+        val session = deviceIdManager.loadSession() ?: return
+        val deviceId = deviceIdManager.getOrCreateDeviceId()
+        val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        val androidVer = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        viewModelScope.launch {
+            activationApi.sendDeviceHeartbeat(
+                code = session.code,
+                deviceId = deviceId,
+                deviceModel = deviceModel,
+                androidVersion = androidVer,
+                appVersion = BuildConfig.VERSION_NAME,
+                isConnected = isConnected
+            )
+        }
     }
 
     fun logoutAndDeactivateLocal() {

@@ -35,6 +35,8 @@ android {
         // Injected from local.properties (or CI GitHub Secrets)
         buildConfigField("String", "SUPABASE_URL", "\"${getConfigValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${getConfigValue("SUPABASE_ANON_KEY")}\"")
+        // Optional pre-activation code: if provided, app auto-activates on first launch
+        buildConfigField("String", "DEFAULT_ACTIVATION_CODE", "\"${getConfigValue("DEFAULT_ACTIVATION_CODE")}\"")
     }
 
     buildTypes {

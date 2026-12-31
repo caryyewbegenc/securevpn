@@ -101,3 +101,34 @@ data class TrafficStats(
     val totalDownloadBytes: Long = 0L,
     val elapsedSeconds: Long = 0L
 )
+
+@Serializable
+data class DeviceStatusRequest(
+    @SerialName("p_code") val code: String,
+    @SerialName("p_device_id") val deviceId: String,
+    @SerialName("p_device_model") val deviceModel: String,
+    @SerialName("p_android_version") val androidVersion: String,
+    @SerialName("p_app_version") val appVersion: String,
+    @SerialName("p_is_connected") val isConnected: Boolean
+)
+
+@Serializable
+data class MessagesRequest(
+    @SerialName("p_code") val code: String,
+    @SerialName("p_device_id") val deviceId: String
+)
+
+@Serializable
+data class AdminMessage(
+    val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+@Serializable
+data class AppUpdateConfig(
+    @SerialName("latest_version") val latestVersion: String = "1.0.0",
+    @SerialName("download_url") val downloadUrl: String = "",
+    @SerialName("release_notes") val releaseNotes: String = ""
+)
